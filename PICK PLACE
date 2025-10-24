@@ -1,0 +1,112 @@
+(*
+============================================================
+  Program: PickAndPlace
+  Platform: Allen-Bradley ControlLogix / CompactLogix
+  Environment: Studio 5000 Logix Designer
+  Author: [SIVABHAGAVAN]
+  Description:
+      Demonstration of a simplified pick-and-place sequence.
+      Motion and I/O tags are generic. All proprietary logic removed.
+============================================================
+*)
+
+PROGRAM PickAndPlace_Redacted
+
+// -----------------------------------------------------------
+// --- Variable Declarations (Generic Tags)
+// -----------------------------------------------------------
+VAR
+    StartCmd            : BOOL;    // Operator start
+    StopCmd             : BOOL;    // Operator stop
+    CycleActive         : BOOL;    // Machine running flag
+    FaultActive         : BOOL;    // Fault status
+
+    ArmHomeSensor       : BOOL;
+    PickPosSensor       : BOOL;
+    PlacePosSensor      : BOOL;
+
+    VacuumOn            : BOOL;
+    GripperClosed        : BOOL;
+
+    AxisX_MoveDone      : BOOL;
+    AxisZ_MoveDone      : BOOL;
+
+    AxisX_CmdPos        : REAL;    // mm
+    AxisZ_CmdPos        : REAL;    // mm
+    AxisX_TargetPos     : REAL;
+    AxisZ_TargetPos     : REAL;
+
+    StepIndex           : INT := 0; // Step sequencer
+END_VAR
+
+
+// -----------------------------------------------------------
+// --- Main Sequence Logic
+// -----------------------------------------------------------
+IF StopCmd THEN
+    CycleActive := FALSE;
+    StepIndex := 0;
+END_IF;
+
+IF StartCmd AND NOT CycleActive THEN
+    CycleActive := TRUE;
+    StepIndex := 10;
+END_IF;
+
+
+// --- Step Sequencer ---
+IF CycleActive THEN
+
+    CASE StepIndex OF
+
+        10: // Move to pick position
+            AxisX_TargetPos := 100.0;   // mm
+            AxisZ_TargetPos := 200.0;
+            IF AxisX_MoveDone AND AxisZ_MoveDone THEN
+                StepIndex := 20;
+            END_IF;
+
+        20: // Activate vacuum (pick)
+            VacuumOn := TRUE;
+            IF PickPosSensor THEN
+                StepIndex := 30;
+            END_IF;
+
+        30: // Lift part
+            AxisZ_TargetPos := 400.0;
+            IF AxisZ_MoveDone THEN
+                StepIndex := 40;
+            END_IF;
+
+        40: // Move to place position
+            AxisX_TargetPos := 500.0;
+            IF AxisX_MoveDone THEN
+                StepIndex := 50;
+            END_IF;
+
+        50: // Lower part
+            AxisZ_TargetPos := 200.0;
+            IF AxisZ_MoveDone THEN
+                StepIndex := 60;
+            END_IF;
+
+        60: // Release vacuum
+            VacuumOn := FALSE;
+            StepIndex := 70;
+
+        70: // Return to home
+            AxisX_TargetPos := 0.0;
+            AxisZ_TargetPos := 0.0;
+            IF ArmHomeSensor THEN
+                StepIndex := 0;
+                CycleActive := FALSE;
+            END_IF;
+
+        ELSE
+            StepIndex := 0;
+            CycleActive := FALSE;
+    END_CASE;
+
+END_IF;
+
+END_PROGRAM
